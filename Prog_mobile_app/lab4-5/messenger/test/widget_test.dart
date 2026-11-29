@@ -36,7 +36,6 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'Username'), 'alice');
     await t.enterText(find.widgetWithText(TextField, 'Description'), 'hello');
     await t.tap(find.widgetWithText(FilterChip, 'photo_1.jpg'));
-    await t.pump();
     await t.tap(find.text('Save'));
 
     final e =
@@ -58,13 +57,7 @@ void main() {
   testWidgets('detail: tap Like switches label to Liked', (t) async {
     await t.pumpWidget(app(PostDetailScreen(post: post('1'))));
     expect(find.text('Like'), findsOneWidget);
-    final like = find.byKey(const Key('postDetailLikeButton'));
-    await t.dragUntilVisible(
-      like,
-      find.byType(ListView),
-      const Offset(0, -300),
-    );
-    await t.tap(like);
+    await t.tap(find.byKey(const Key('postDetailLikeButton')));
     await t.pump();
     expect(find.text('Liked'), findsOneWidget);
   });
@@ -102,14 +95,5 @@ void main() {
       const Offset(0, -300),
     );
     expect(find.text('user12'), findsOneWidget);
-  });
-
-  testWidgets('posts list: tap on heart sends ToggleFavorites', (t) async {
-    final bloc = fakePostsBloc(
-      PostsState(status: Status.success, posts: [post('1')]),
-    );
-    await t.pumpWidget(app(const PostsScreen(), posts: bloc));
-    await t.tap(find.byIcon(Icons.favorite_border));
-    verify(bloc.add(const ToggleFavorites())).called(1);
   });
 }

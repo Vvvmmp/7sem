@@ -31,7 +31,6 @@ MockUser fakeUser() {
 MockPostsBloc fakePostsBloc(PostsState state) {
   final b = MockPostsBloc();
   when(b.state).thenReturn(state);
-  when(b.stream).thenAnswer((_) => const Stream<PostsState>.empty());
   final u = fakeUser();
   when(b.user).thenReturn(u);
   return b;
@@ -40,7 +39,6 @@ MockPostsBloc fakePostsBloc(PostsState state) {
 MockConfigBloc fakeConfigBloc(ConfigState state) {
   final b = MockConfigBloc();
   when(b.state).thenReturn(state);
-  when(b.stream).thenAnswer((_) => const Stream<ConfigState>.empty());
   return b;
 }
 

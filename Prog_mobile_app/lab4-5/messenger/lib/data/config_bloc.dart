@@ -20,8 +20,14 @@ class ConfigState extends Equatable {
 class ConfigBloc extends Bloc<ConfigChanged, ConfigState> {
   ConfigBloc() : super(_read()) {
     on<ConfigChanged>((e, emit) => emit(_read()));
-    _rc.fetchAndActivate().then((_) => add(ConfigChanged()), onError: (_) {});
-    _sub = _rc.onConfigUpdated.listen((_) => _rc.activate().then((_) => add(ConfigChanged())), onError: (_) {});
+    _rc.fetchAndActivate().then(
+      (_) => isClosed ? null : add(ConfigChanged()),
+      onError: (_) {},
+    );
+    _sub = _rc.onConfigUpdated.listen(
+      (_) => _rc.activate().then((_) => add(ConfigChanged())),
+      onError: (_) {},
+    );
   }
 
   static final _rc = FirebaseRemoteConfig.instance;
@@ -29,7 +35,10 @@ class ConfigBloc extends Bloc<ConfigChanged, ConfigState> {
 
   static Future<void> init() async {
     await _rc.setConfigSettings(
-      RemoteConfigSettings(fetchTimeout: const Duration(seconds: 10), minimumFetchInterval: Duration.zero),
+      RemoteConfigSettings(
+        fetchTimeout: const Duration(seconds: 10),
+        minimumFetchInterval: Duration.zero,
+      ),
     );
     await _rc.setDefaults({'like_enabled': true, 'block_color': 'FFFFFFFF'});
   }

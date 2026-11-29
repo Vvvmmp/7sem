@@ -22,7 +22,7 @@ Future<void> main() async {
   await Firebase.initializeApp();
   FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
   await ConfigBloc.init();
-  await FirebaseMessaging.instance.requestPermission();
+  // await FirebaseMessaging.instance.requestPermission();
   FirebaseMessaging.onMessage.listen((m) {
     messengerKey.currentState?.showSnackBar(
       SnackBar(content: Text('${m.notification?.title}\n${m.notification?.body}')),

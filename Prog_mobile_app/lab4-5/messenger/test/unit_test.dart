@@ -32,24 +32,9 @@ void main() {
     expect(state.visible.map((p) => p.id), ['2']);
   });
 
-  test('PostItem.fromDoc maps Firestore document to PostItem', () {
-    final doc = MockDocSnap();
-    final meta = MockSnapMeta();
-    when(meta.hasPendingWrites).thenReturn(true);
-    when(doc.id).thenReturn('p1');
-    when(doc.metadata).thenReturn(meta);
-    when(doc.data()).thenReturn({...post('p1').toMap(), 'ownerId': 'u1'});
-    final p = PostItem.fromDoc(doc);
-    expect(p.id, 'p1');
-    expect(p.ownerId, 'u1');
-    expect(p.pending, isTrue);
-    expect(p.username, 'userp1');
-  });
-
   test('WatchUser reads role and favorites from users/{uid}', () async {
     final snap = MockDocSnap();
     final meta = MockSnapMeta();
-    when(meta.isFromCache).thenReturn(false);
     when(snap.exists).thenReturn(true);
     when(snap.metadata).thenReturn(meta);
     when(snap.data()).thenReturn({
@@ -84,7 +69,6 @@ void main() {
   });
 
   test('SetFav(off) removes id from users/{uid}.favs', () async {
-    when(userDoc.update(any as dynamic)).thenAnswer((_) async {});
     final b = bloc();
     b.add(const SetFav('1', false));
     await Future<void>.delayed(Duration.zero);

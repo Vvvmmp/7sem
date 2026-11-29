@@ -5,8 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:messenger/main.dart' as app;
 
-// flutter test integration_test --dart-define=ADMIN_EMAIL=... --dart-define=ADMIN_PASS=...
-//   --dart-define=USER_EMAIL=... --dart-define=USER_PASS=...
+// flutter test integration_test/app_test.dart -d emulator-5554  --dart-define=ADMIN_EMAIL=admin@mail.com --dart-define=ADMIN_PASS=151515 --dart-define=USER_EMAIL=user@mail.com --dart-define=USER_PASS=151515 
 const adminEmail = String.fromEnvironment('ADMIN_EMAIL');
 const adminPass = String.fromEnvironment('ADMIN_PASS');
 const userEmail = String.fromEnvironment('USER_EMAIL');
@@ -23,7 +22,7 @@ Future<void> launchAndLogin(WidgetTester t, String email, String pass) async {
   await Firebase.initializeApp();
   await FirebaseAuth.instance.signOut();
   await app.main();
-  await waitFor(t, find.text('Sign in').first);
+  await waitFor(t, find.text('Sign in'));
   await t.enterText(find.widgetWithText(TextField, 'Email'), email);
   await t.enterText(find.widgetWithText(TextField, 'Password'), pass);
   await t.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
@@ -35,6 +34,13 @@ Future<void> openPosts(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
+Future<void> tapVisible(WidgetTester t, Finder f) async {
+  await t.ensureVisible(f);
+  await t.pumpAndSettle();
+  await t.tap(f);
+  await t.pump();
+}
+
 Future<String> addPost(WidgetTester t) async {
   final name = 'it_${DateTime.now().millisecondsSinceEpoch}';
   await t.tap(find.byIcon(Icons.add));
@@ -44,10 +50,17 @@ Future<String> addPost(WidgetTester t) async {
     find.widgetWithText(TextField, 'Description'),
     'integration test',
   );
-  await t.tap(find.widgetWithText(FilterChip, 'photo_1.jpg'));
-  await t.pump();
-  await t.tap(find.text('Save'));
-  await waitFor(t, find.text(name));
+  await tapVisible(t, find.widgetWithText(FilterChip, 'photo_1.jpg'));
+  await tapVisible(t, find.text('Save'));
+  for (var i = 0; i < 50 && find.text('New post').evaluate().isNotEmpty; i++) {
+    await t.pump(const Duration(milliseconds: 200));
+  }
+  await t.dragUntilVisible(
+    find.text(name),
+    find.byType(ListView),
+    const Offset(0, -400),
+    maxIteration: 200,
+  );
   return name;
 }
 
@@ -59,7 +72,13 @@ void main() {
     await openPosts(t);
     final name = await addPost(t);
 
-    await t.tap(find.byIcon(Icons.delete).first);
+    final item = find
+        .ancestor(of: find.text(name), matching: find.byType(Column))
+        .last;
+    await tapVisible(
+      t,
+      find.descendant(of: item, matching: find.byIcon(Icons.delete)),
+    );
     for (var i = 0; i < 50 && find.text(name).evaluate().isNotEmpty; i++) {
       await t.pump(const Duration(milliseconds: 200));
     }
@@ -71,21 +90,31 @@ void main() {
     await openPosts(t);
     final name = await addPost(t);
 
-    await t.tap(find.text(name));
+    await tapVisible(t, find.text(name));
     await t.pumpAndSettle();
+    final like = find.byKey(const Key('postDetailLikeButton'));
     await t.dragUntilVisible(
-      find.text('Like'),
+      like,
       find.byType(ListView),
       const Offset(0, -300),
     );
-    await t.tap(find.text('Like'));
+    await t.ensureVisible(like);
+    await t.pumpAndSettle();
+    expect(
+      t.widget<ButtonStyleButton>(like).onPressed,
+      isNotNull,
+      reason: 'Like disabled: set like_enabled=true in Remote Config',
+    );
+    await t.tap(like);
     await t.pump();
+    expect(find.text('Liked'), findsOneWidget);
     await t.tap(find.byKey(const Key('postDetailBackButton')));
     await t.pumpAndSettle();
 
     await t.tap(find.byIcon(Icons.favorite_border));
+    await t.pump();
     await waitFor(t, find.byIcon(Icons.favorite));
-    expect(find.text(name), findsOneWidget);
+    await waitFor(t, find.text(name));
   });
 
   testWidgets('account: shows info about current user', (t) async {
