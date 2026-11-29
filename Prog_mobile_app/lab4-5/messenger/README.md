@@ -72,26 +72,159 @@
 
 **Как работает:** Экран строится в тестовой среде (`pumpWidget`) без эмулятора. Блоки заменены моками с заданным состоянием. Тест действует как пользователь и смотрит, что изменилось на экране.
 
-### Что есть в [widget_test.dart](test/widget_test.dart)
+### Построчно: [widget_test.dart](test/widget_test.dart)
 
-| Элемент | Зачем нужен |
-|---|---|
-| `app(child, {posts, config})` | Оборачивает проверяемый экран в `MultiBlocProvider` и `MaterialApp`. Блоки передаются через `BlocProvider.value`, то есть готовые моки, которые провайдер не создаёт и не закрывает. Если блок не передан, берётся мок по умолчанию. |
-| `pumpWidget` | Строит экран в тестовой среде. |
-| `find.widgetWithText`, `find.byKey`, `find.text` | Поиск виджетов, с которыми «взаимодействует» пользователь. Ключ `postDetailLikeButton` позволяет найти именно кнопку Like. |
-| `enterText` | Вводит текст в поле, как с клавиатуры. |
-| `tap` | Нажатие на виджет. |
-| `pump` | Один кадр после действия, чтобы UI перерисовался. |
-| `dragUntilVisible` | Листает список жестом `drag` (`Offset(0, -300)`, то есть вверх на 300 px), пока нужный виджет не появится. Список ленивый, и без прокрутки нижних элементов в дереве нет. |
-| `verify(bloc.add(captureAny))` | Проверяет, что экран отправил в блок событие, и перехватывает его для проверки полей. |
-| `t.widget<...>(finder)` | Достаёт сам виджет, чтобы прочитать его свойства (`selected`, `onPressed`). |
+**Импорты**
+```dart
+import 'package:flutter/material.dart';              // Widget, MaterialApp, Key, Offset, Colors, TextField, FilterChip
+import 'package:flutter_bloc/flutter_bloc.dart';     // BlocProvider, MultiBlocProvider
+import 'package:flutter_test/flutter_test.dart';     // testWidgets, find, expect, WidgetTester, isNull и т. д.
+import 'package:messenger/data/config_bloc.dart';    // ConfigBloc, ConfigState
+import 'package:messenger/data/posts_bloc.dart';     // PostsBloc, PostsState, Status, SavePost
+import 'package:messenger/screens/post_detail_screen.dart'; // проверяемый экран поста
+import 'package:messenger/screens/post_form_screen.dart';   // проверяемая форма
+import 'package:messenger/screens/posts_screen.dart';       // проверяемый список постов
+import 'package:mockito/mockito.dart';               // verify, captureAny
+import 'mocks.dart';                                 // fakePostsBloc, fakeConfigBloc, post()
+```
 
-Тесты:
-1. **Форма: `enterText` + `tap`** — вводим `alice` и `hello`, выбираем фото `photo_1.jpg`, жмём Save. В блок ушло `SavePost` с `username = 'alice'`, `captionPrefix = 'hello'`, `imageAssets = ['assets/images/photo_1.jpg']`.
-2. **Форма: `tap` по чипу** — `FilterChip` фото из `selected == false` становится `true`.
-3. **Экран поста: `tap`** — нажимаем Like, надпись меняется на «Liked».
-4. **Экран поста: Like отключён** — `ConfigState(false, ...)` имитирует `like_enabled = false` в Remote Config. После прокрутки у кнопки `onPressed == null`.
-5. **Список постов: `drag`** — из 12 постов видны первые, `user12` в дереве нет (`findsNothing`). После `dragUntilVisible` он появляется.
+**Хелпер `app(...)`**
+```dart
+Widget app(
+  Widget child, {
+  PostsBloc? posts,
+  ConfigBloc? config,
+}) => MultiBlocProvider(
+  providers: [
+    BlocProvider<PostsBloc>.value(
+      value: posts ?? fakePostsBloc(const PostsState(status: Status.success)),
+    ),
+    BlocProvider<ConfigBloc>.value(
+      value: config ?? fakeConfigBloc(const ConfigState(true, Colors.white)),
+    ),
+  ],
+  child: MaterialApp(home: child),
+);
+```
+- `Widget app(Widget child, {...})` — функция-обёртка: принимает экран и необязательные блоки `posts` и `config`.
+- `MultiBlocProvider` — кладёт в дерево виджетов сразу два блока. Экраны достают их через `context.read<PostsBloc>()` и `BlocBuilder`, поэтому без провайдеров они упадут.
+- `BlocProvider<PostsBloc>.value(value: ...)` — отдаёт уже готовый объект (мок). Обычный `BlocProvider(create: ...)` сам создаёт блок и закрывает его, а нам нужен именно наш мок.
+- `posts ?? fakePostsBloc(...)` — если тест не передал блок, берётся мок по умолчанию: состояние `success`, постов нет.
+- `config ?? fakeConfigBloc(const ConfigState(true, Colors.white))` — по умолчанию Remote Config разрешает Like (`true`), цвет фона белый.
+- `MaterialApp(home: child)` — экранам нужны `Navigator`, `Theme` и `Scaffold`-окружение, которые даёт `MaterialApp`.
+
+**`void main()`**
+```dart
+void main() {
+```
+Точка входа теста. `flutter test` вызывает её, и каждый `testWidgets` внутри регистрирует один тест.
+
+**Тест 1: форма — `enterText` + `tap`**
+```dart
+testWidgets('form: enterText + tap sends SavePost with typed values', (t) async {
+```
+- `testWidgets(название, (t) async {...})` — объявляет widget-тест. `t` — `WidgetTester`, «руки» тестировщика: через него строят экран, вводят текст и нажимают.
+```dart
+final bloc = fakePostsBloc(const PostsState(status: Status.success));
+await t.pumpWidget(app(const PostFormScreen(), posts: bloc));
+```
+- Создаём мок-блок и сохраняем в переменную, чтобы потом проверить, какие события в него отправили.
+- `pumpWidget` — строит экран в тестовой среде (без эмулятора) и рисует первый кадр.
+```dart
+await t.enterText(find.widgetWithText(TextField, 'Username'), 'alice');
+await t.enterText(find.widgetWithText(TextField, 'Description'), 'hello');
+```
+- `find.widgetWithText(TextField, 'Username')` — находит поле ввода (`TextField`), у которого есть подпись `Username`.
+- `enterText(поле, текст)` — вводит текст, как с клавиатуры, и вызывает `onChanged`/обновляет контроллер. **Это покрытие `enterText`.**
+```dart
+await t.tap(find.widgetWithText(FilterChip, 'photo_1.jpg'));
+await t.tap(find.text('Save'));
+```
+- Первый `tap` выбирает чип с фото. `pump` между ними не нужен: выбор сохраняется сразу в состоянии формы, а кнопка Save читает его при нажатии (проверено: без `pump` тест проходит).
+- Второй `tap` — по тексту `Save`: форма собирает `PostItem` и отправляет событие в блок. **Это покрытие `tap`.**
+```dart
+final e = verify(bloc.add(captureAny as dynamic)).captured.single as SavePost;
+```
+- `verify(bloc.add(...))` — проверяет, что у мок-блока вызвали `add`. Если не вызывали, тест упадёт.
+- `captureAny` — «запомни аргумент вызова», `.captured.single` — единственный запомненный аргумент (событие). Если вызовов было два, `single` бросит ошибку.
+- `as dynamic` — обход null-safety: Mockito подставляет `null`, а `add` ожидает ненулевое событие.
+- `as SavePost` — приведение события к нужному типу, чтобы читать его поля.
+```dart
+expect(e.post.username, 'alice');
+expect(e.post.captionPrefix, 'hello');
+expect(e.post.imageAssets, ['assets/images/photo_1.jpg']);
+```
+Проверяем, что из формы в событие попало ровно то, что ввели: имя, описание и выбранное фото.
+
+**Тест 2: форма — `tap` по чипу**
+```dart
+await t.pumpWidget(app(const PostFormScreen()));
+final chip = find.widgetWithText(FilterChip, 'photo_2.jpg');
+expect(t.widget<FilterChip>(chip).selected, isFalse);
+await t.tap(chip);
+await t.pump();
+expect(t.widget<FilterChip>(chip).selected, isTrue);
+```
+- Блок не передаём — работает мок по умолчанию из `app`.
+- `chip` — только «поисковый запрос» (`Finder`), а не сам виджет. Его можно переиспользовать до и после нажатия.
+- `t.widget<FilterChip>(chip)` — достаёт настоящий виджет из дерева, чтобы прочитать свойство `selected`.
+- До нажатия чип не выбран (`isFalse`).
+- `tap` — нажатие. `pump()` — один кадр, чтобы форма перерисовалась с новым состоянием. Здесь он **нужен**: мы читаем уже перерисованный виджет (проверено: без него тест падает).
+- После нажатия чип выбран (`isTrue`).
+
+**Тест 3: экран поста — `tap` по Like**
+```dart
+await t.pumpWidget(app(PostDetailScreen(post: post('1'))));
+expect(find.text('Like'), findsOneWidget);
+await t.tap(find.byKey(const Key('postDetailLikeButton')));
+await t.pump();
+expect(find.text('Liked'), findsOneWidget);
+```
+- `post('1')` — тестовый пост из `mocks.dart`.
+- `findsOneWidget` — на экране ровно один виджет с текстом `Like`.
+- `find.byKey(const Key('postDetailLikeButton'))` — ищем по ключу, заданному в коде приложения: так находится именно кнопка, а не любой текст `Like`.
+- `tap` — нажатие. Прокрутка не нужна: при одной картинке кнопка видна сразу (проверено).
+- `pump()` — перерисовка. Без него надпись не успевает смениться (проверено).
+- Проверяем, что надпись стала `Liked`.
+
+**Тест 4: Like отключён Remote Config**
+```dart
+await t.pumpWidget(
+  app(
+    PostDetailScreen(post: post('1')),
+    config: fakeConfigBloc(const ConfigState(false, Colors.white)),
+  ),
+);
+```
+`ConfigState(false, ...)` — как будто в Remote Config `like_enabled = false`. Передаём этот мок вместо стандартного.
+```dart
+final like = find.byKey(const Key('postDetailLikeButton'));
+await t.dragUntilVisible(like, find.byType(ListView), const Offset(0, -300));
+expect(t.widget<ButtonStyleButton>(like).onPressed, isNull);
+```
+- `dragUntilVisible(что_искать, где_листать, смещение)` — жестом `drag` листает `ListView` вверх на 300 px, пока кнопка не появится. Здесь это **нужно**: без прокрутки кнопки нет в дереве (список ленивый), и тест падает. **Это покрытие `drag`.**
+- `ButtonStyleButton` — общий родитель `TextButton`, `ElevatedButton` и т. д. У него есть `onPressed`.
+- `onPressed == null` — Flutter считает кнопку отключённой, если у неё нет обработчика. Значит, Like неактивен.
+
+**Тест 5: список постов — `drag`**
+```dart
+final state = PostsState(
+  status: Status.success,
+  posts: [for (var i = 1; i <= 12; i++) post('$i')],
+);
+await t.pumpWidget(app(const PostsScreen(), posts: fakePostsBloc(state)));
+```
+- Состояние с 12 постами (`user1` … `user12`): `[for (...) post('$i')]` — генерация списка в цикле.
+- Блок с этим состоянием передаём в `PostsScreen`.
+```dart
+expect(find.text('user12'), findsNothing);
+```
+12-го поста на экране нет: он ниже видимой области, а ленивый список его не строит. Эта проверка доказывает, что прокрутка потом действительно что-то меняет.
+```dart
+await t.dragUntilVisible(find.text('user12'), find.byType(ListView), const Offset(0, -300));
+expect(find.text('user12'), findsOneWidget);
+```
+Листаем вверх шагами по 300 px, пока `user12` не появится. После этого он найден ровно один раз. **Это второе покрытие `drag`.**
 
 ## Задание 3
 
@@ -115,23 +248,209 @@ flutter test integration_test/app_test.dart -d emulator-5554 \
 ```
 Логины и пароли передаются через `--dart-define`, чтобы не хранить их в коде. В тесте они читаются через `String.fromEnvironment`.
 
-### Что есть в [app_test.dart](integration_test/app_test.dart)
+### Построчно: [app_test.dart](integration_test/app_test.dart)
 
-| Элемент | Зачем нужен |
-|---|---|
-| `IntegrationTestWidgetsFlutterBinding.ensureInitialized()` | Подключает integration-режим: тесты работают на устройстве с настоящим приложением. |
-| `adminEmail`, `adminPass`, `userEmail`, `userPass` | Данные для входа из `--dart-define`. |
-| `waitFor(t, finder)` | Ждёт до 20 секунд (100 раз по 200 мс), пока виджет появится. Реальная сеть отвечает не мгновенно, а `pumpAndSettle` в приложении с бесконечными потоками Firestore не завершается. |
-| `launchAndLogin(t, email, pass)` | Инициализирует Firebase, делает `signOut` (чтобы тест начинался с экрана логина), запускает `app.main()`, вводит email и пароль, нажимает Sign in и ждёт появления иконки главного экрана. |
-| `openPosts(t)` | Нажимает иконку `storage_outlined` и открывает экран постов. |
-| `tapVisible(t, finder)` | `ensureVisible` + `pumpAndSettle` + `tap`. Прокручивает к виджету, который может быть за краем экрана (чип фото, кнопка Save), и только потом нажимает. |
-| `addPost(t)` | Общий сценарий добавления: FAB `+`, ввод Username (уникальное имя `it_<время>`) и Description, выбор `photo_1.jpg`, Save. Потом ждёт, пока форма («New post») закроется, и листает список до нового поста. Возвращает имя поста. Уникальное имя нужно, чтобы тест находил именно свой пост, а не чужие. |
-| `dragUntilVisible` в `addPost` | Новый пост может оказаться ниже видимой части ленивого списка. |
+**Импорты и данные для входа**
+```dart
+import 'package:firebase_auth/firebase_auth.dart';      // FirebaseAuth: signOut и currentUser
+import 'package:firebase_core/firebase_core.dart';      // Firebase.initializeApp
+import 'package:flutter/material.dart';                 // Icons, Key, Offset, виджеты Material
+import 'package:flutter_test/flutter_test.dart';        // testWidgets, find, expect
+import 'package:integration_test/integration_test.dart'; // режим integration-тестов
+import 'package:messenger/main.dart' as app;            // настоящая точка входа приложения
+```
+```dart
+const adminEmail = String.fromEnvironment('ADMIN_EMAIL');
+const adminPass = String.fromEnvironment('ADMIN_PASS');
+const userEmail = String.fromEnvironment('USER_EMAIL');
+const userPass = String.fromEnvironment('USER_PASS');
+```
+`String.fromEnvironment('ИМЯ')` — читает значение, переданное при запуске флагом `--dart-define=ИМЯ=значение`. Если флаг не передан, будет пустая строка. Так логины не хранятся в коде (`.env` во Flutter из коробки не читается).
 
-Тесты:
-1. **Админ: добавляет пост и удаляет его** — вход админом, экран постов, `addPost`. Затем иконка удаления ищется только внутри блока своего поста (`find.ancestor(... Column)` + `find.descendant(... Icons.delete)`), чтобы не удалить чужой пост. После нажатия тест ждёт, пока имя поста исчезнет. Это заодно чистит данные после теста.
-2. **Пользователь: Like и избранное** — вход обычным пользователем, `addPost`, открытие поста, прокрутка к Like. Проверяется, что кнопка активна (иначе понятное сообщение про Remote Config), нажатие, надпись «Liked». Кнопка «назад» (`postDetailBackButton`), затем тап по сердечку `favorite_border` включает фильтр «избранное». Ждём заполненное сердечко и имя поста: пост попал в избранное и виден в отфильтрованном списке. Пост после теста остаётся в базе, его можно удалить вручную (имена `it_...`).
-3. **Информация о текущем пользователе** — вход, иконка профиля `person_outline`, экран Account. Видны заголовок, email, UID (сверяется с `FirebaseAuth.instance.currentUser!.uid`) и провайдер `password`.
+**`waitFor` — ждать появления виджета**
+```dart
+Future<void> waitFor(WidgetTester t, Finder f) async {
+  for (var i = 0; i < 100 && f.evaluate().isEmpty; i++) {
+    await t.pump(const Duration(milliseconds: 200));
+  }
+  expect(f, findsWidgets);
+}
+```
+- `f.evaluate()` — сейчас ищет виджеты в дереве; `isEmpty` — ничего не найдено.
+- Цикл: пока не нашли и прошло меньше 100 итераций — `pump` на 200 мс (кадры идут, приходят ответы сети). Максимум 100 × 200 мс = 20 секунд.
+- `expect(f, findsWidgets)` — после ожидания виджет обязан быть, иначе тест падает с понятным сообщением «найдено 0».
+- Зачем так, а не `pumpAndSettle`: он ждёт, пока в приложении не останется анимаций и задач, а потоки Firestore не заканчиваются, и он зависал бы.
+
+**`launchAndLogin` — запуск и вход**
+```dart
+await Firebase.initializeApp();
+await FirebaseAuth.instance.signOut();
+await app.main();
+```
+- `Firebase.initializeApp()` — подключаем Firebase до первого обращения к `FirebaseAuth`.
+- `signOut()` — выходим из аккаунта, оставшегося с прошлого запуска. Тест всегда начинается с экрана логина.
+- `app.main()` — запускает настоящее приложение (`runApp(MessengerApp())`).
+```dart
+await waitFor(t, find.text('Sign in'));
+```
+Ждём, пока появится экран логина (надпись `Sign in`).
+```dart
+await t.enterText(find.widgetWithText(TextField, 'Email'), email);
+await t.enterText(find.widgetWithText(TextField, 'Password'), pass);
+await t.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+```
+Вводим email и пароль и нажимаем кнопку `Sign in`. Ищем именно `ElevatedButton`, потому что текст `Sign in` есть и в заголовке экрана.
+```dart
+await waitFor(t, find.byIcon(Icons.storage_outlined));
+```
+Вход считается успешным, когда на главном экране появилась иконка `storage_outlined` (переход на экран постов). Вход идёт по сети, поэтому ждём, а не проверяем сразу.
+
+**`openPosts`**
+```dart
+await t.tap(find.byIcon(Icons.storage_outlined));
+await t.pumpAndSettle();
+```
+Нажимаем иконку и ждём окончания анимации перехода. Здесь `pumpAndSettle` безопасен: на главном экране бесконечных анимаций нет.
+
+**`tapVisible` — нажать на виджет, даже если он за краем экрана**
+```dart
+await t.ensureVisible(f);   // прокручивает ближайший список, пока виджет не окажется в видимой области
+await t.pumpAndSettle();    // ждём окончания прокрутки
+await t.tap(f);             // нажимаем
+await t.pump();             // один кадр, чтобы приложение отреагировало на нажатие
+```
+Нужен для чипа `photo_1.jpg` и кнопки `Save`: форма длинная, и на экране эмулятора они бывают ниже видимой части. Без этого тап уходит «мимо» (в логе появляется предупреждение про hit-test).
+
+**`addPost` — добавить пост (общий для тестов 1 и 2)**
+```dart
+final name = 'it_${DateTime.now().millisecondsSinceEpoch}';
+```
+Уникальное имя `it_<время>`. По нему тест находит именно свой пост среди чужих и потом может его удалить.
+```dart
+await t.tap(find.byIcon(Icons.add));
+await t.pumpAndSettle();
+```
+Нажимаем плавающую кнопку `+` и ждём открытия формы.
+```dart
+await t.enterText(find.widgetWithText(TextField, 'Username'), name);
+await t.enterText(find.widgetWithText(TextField, 'Description'), 'integration test');
+```
+Заполняем поля формы.
+```dart
+await tapVisible(t, find.widgetWithText(FilterChip, 'photo_1.jpg'));
+await tapVisible(t, find.text('Save'));
+```
+Выбираем фото (без фото форма не сохранится) и жмём `Save`.
+```dart
+for (var i = 0; i < 50 && find.text('New post').evaluate().isNotEmpty; i++) {
+  await t.pump(const Duration(milliseconds: 200));
+}
+```
+Ждём (до 10 секунд), пока форма закроется, то есть пока исчезнет её заголовок `New post`. Нельзя ждать появления `find.text(name)`: имя поста уже есть в текстовом поле формы, и ожидание завершилось бы сразу.
+```dart
+await t.dragUntilVisible(find.text(name), find.byType(ListView), const Offset(0, -400), maxIteration: 200);
+return name;
+```
+Новый пост может быть ниже видимой части ленивого списка, поэтому листаем (до 200 шагов по 400 px), пока не появится. Возвращаем имя для следующих шагов теста.
+
+**`main` и общий режим**
+```dart
+IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+```
+Переключает тесты в режим integration: они идут на устройстве с настоящим приложением и настоящими плагинами. Вызывается один раз в начале `main`.
+
+**Тест 1: админ добавляет и удаляет пост**
+```dart
+await launchAndLogin(t, adminEmail, adminPass);
+await openPosts(t);
+final name = await addPost(t);
+```
+Входим админом, открываем посты, добавляем пост.
+```dart
+final item = find
+    .ancestor(of: find.text(name), matching: find.byType(Column))
+    .last;
+```
+- `find.ancestor(of: ..., matching: ...)` — ищет предков виджета с именем нашего поста, у которых тип `Column`.
+- `.last` — самый «ближний» к тексту из найденных (список внутри списка даёт несколько подходящих колонок).
+- Это нужно, чтобы нажать удаление **в своём** посте: если искать иконку удаления по всей странице, можно удалить чужой пост.
+```dart
+await tapVisible(t, find.descendant(of: item, matching: find.byIcon(Icons.delete)));
+```
+`find.descendant` — ищет иконку корзины только внутри блока этого поста; `tapVisible` докручивает и нажимает. (В выводе может быть предупреждение про hit-test: нажатие попадает в `IconButton` вокруг иконки, и это нормально.)
+```dart
+for (var i = 0; i < 50 && find.text(name).evaluate().isNotEmpty; i++) {
+  await t.pump(const Duration(milliseconds: 200));
+}
+expect(find.text(name), findsNothing);
+```
+Ждём, пока пост исчезнет из списка (удаление идёт через Firestore), и проверяем, что его больше нет. Заодно тест убирает за собой.
+
+**Тест 2: пользователь — Like и избранное**
+```dart
+await launchAndLogin(t, userEmail, userPass);
+await openPosts(t);
+final name = await addPost(t);
+```
+Входим обычным пользователем, добавляем пост.
+```dart
+await tapVisible(t, find.text(name));
+await t.pumpAndSettle();
+```
+Открываем свой пост (нажатие по его имени) и ждём перехода.
+```dart
+final like = find.byKey(const Key('postDetailLikeButton'));
+await t.dragUntilVisible(like, find.byType(ListView), const Offset(0, -300));
+await t.ensureVisible(like);
+await t.pumpAndSettle();
+```
+Находим кнопку Like по ключу, листаем до неё, затем `ensureVisible` + `pumpAndSettle` гарантируют, что она целиком на экране и прокрутка завершилась.
+```dart
+expect(
+  t.widget<ButtonStyleButton>(like).onPressed,
+  isNotNull,
+  reason: 'Like disabled: set like_enabled=true in Remote Config',
+);
+```
+Проверяем, что кнопка активна. Если нет, тест падает с подсказкой: в Remote Config выключен `like_enabled`. Без этой проверки падение выглядело бы как загадочное «Liked не найден».
+```dart
+await t.tap(like);
+await t.pump();
+expect(find.text('Liked'), findsOneWidget);
+```
+Нажимаем Like и проверяем, что надпись сменилась на `Liked`.
+```dart
+await t.tap(find.byKey(const Key('postDetailBackButton')));
+await t.pumpAndSettle();
+```
+Возвращаемся назад к списку по кнопке с ключом `postDetailBackButton`.
+```dart
+await t.tap(find.byIcon(Icons.favorite_border));
+await t.pump();
+await waitFor(t, find.byIcon(Icons.favorite));
+await waitFor(t, find.text(name));
+```
+- Иконка `favorite_border` (пустое сердечко) включает фильтр «только избранное».
+- `pump` — один кадр; затем `waitFor(Icons.favorite)` ждёт, пока сердечко станет заполненным. Это значит, что фильтр включился (без ожидания проверка бежала раньше обновления экрана).
+- `waitFor(find.text(name))` — наш пост виден в отфильтрованном списке, то есть он действительно в избранном.
+
+**Тест 3: информация о текущем пользователе**
+```dart
+await launchAndLogin(t, userEmail, userPass);
+await t.tap(find.byIcon(Icons.person_outline));
+await t.pumpAndSettle();
+```
+Входим и открываем экран профиля нажатием на иконку `person_outline`.
+```dart
+expect(find.text('Account'), findsOneWidget);
+expect(find.text(userEmail), findsOneWidget);
+expect(find.text(FirebaseAuth.instance.currentUser!.uid), findsOneWidget);
+expect(find.text('password'), findsOneWidget);
+```
+- Заголовок экрана `Account`.
+- Показан email, под которым вошли.
+- Показан UID. Ожидаемое значение берётся у самого Firebase (`currentUser!.uid`), поэтому его не нужно хардкодить.
+- Показан провайдер входа `password` (вход по email и паролю, а не через GitHub).
 
 Замечание про вывод: в конце успешного прогона может появиться предупреждение `tap() ... would not hit test on the specified widget`. Это не ошибка: иконка сама нажатия не принимает, тап попадает в обёртку `IconButton`, и пост удаляется.
 
