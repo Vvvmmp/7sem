@@ -6,7 +6,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 
-class StoryAvatarRow extends StatelessWidget {
+class StoryAvatarRow extends StatefulWidget {
   const StoryAvatarRow({super.key, required this.stories});
 
   final List<StoryItem> stories;
@@ -15,7 +15,21 @@ class StoryAvatarRow extends StatelessWidget {
   static const double cardHeight = 140;
 
   @override
+  State<StoryAvatarRow> createState() => _StoryAvatarRowState();
+}
+
+class _StoryAvatarRowState extends State<StoryAvatarRow> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final stories = widget.stories;
     return SizedBox(
       height: 182,
       child: ListView.separated(
@@ -25,16 +39,26 @@ class StoryAvatarRow extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final item = stories[index];
-          if (item.isAddStory) return _StoryAvatarItem(item: item);
           final viewable = stories.where((s) => !s.isAddStory).toList();
-          return GestureDetector(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => StoryViewerScreen(stories: viewable, initialIndex: viewable.indexOf(item)),
+          final step = _c.drive(CurveTween(curve: Interval(index * 0.1, index * 0.1 + 0.5, curve: Curves.easeOut)));
+          Widget card = _StoryAvatarItem(item: item);
+          if (!item.isAddStory) {
+            card = GestureDetector(
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => StoryViewerScreen(stories: viewable, initialIndex: viewable.indexOf(item)),
+                ),
               ),
+              child: card,
+            );
+          }
+          return FadeTransition(
+            opacity: step,
+            child: SlideTransition(
+              position: step.drive(Tween(begin: const Offset(1, 0), end: Offset.zero)),
+              child: card,
             ),
-            child: _StoryAvatarItem(item: item),
           );
         },
       ),
@@ -68,14 +92,7 @@ class _StoryAvatarItem extends StatelessWidget {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      ClipOval(
-                        child: Image.asset(
-                          item.imageAsset,
-                          width: 76,
-                          height: 76,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
+                      ClipOval(child: Image.asset(item.imageAsset, width: 76, height: 76, fit: BoxFit.cover)),
                       Positioned(
                         left: 23,
                         bottom: -15,
@@ -125,9 +142,7 @@ class _StoryAvatarItem extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: 2),
               ),
-              child: ClipOval(
-                child: Image.asset(item.avatarAsset!, fit: BoxFit.cover),
-              ),
+              child: ClipOval(child: Image.asset(item.avatarAsset!, fit: BoxFit.cover)),
             ),
           ),
       ],

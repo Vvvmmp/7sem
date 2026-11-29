@@ -17,11 +17,37 @@ import 'messages_screen.dart';
 import 'post_detail_screen.dart';
 import 'posts_screen.dart';
 
-class FeedScreen extends StatelessWidget {
+class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
 
   @override
+  State<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends State<FeedScreen> with TickerProviderStateMixin {
+  late final _bell = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..forward();
+  late final _enter = AnimationController(vsync: this, duration: const Duration(milliseconds: 800))..forward();
+  bool _following = false;
+
+  @override
+  void dispose() {
+    _bell.dispose();
+    _enter.dispose();
+    super.dispose();
+  }
+
+  Widget _tab(String label, bool active) => GestureDetector(
+    onTap: () => setState(() => _following = label == 'Following'),
+    child: AnimatedDefaultTextStyle(
+      duration: const Duration(milliseconds: 300),
+      style: active ? AppTextStyles.tabActive : AppTextStyles.tabInactive,
+      child: Text(label),
+    ),
+  );
+
+  @override
   Widget build(BuildContext context) {
+    final enter = _enter.drive(CurveTween(curve: Curves.easeOut));
     return Scaffold(
       body: Stack(
         children: [
@@ -48,7 +74,10 @@ class FeedScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
-                      const _NotificationPill(count: '3'),
+                      GestureDetector(
+                        onTap: () => _bell.forward(from: 0),
+                        child: _NotificationPill(count: '3', bell: _bell),
+                      ),
                       const SizedBox(width: 10),
                       GestureDetector(
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessagesScreen())),
@@ -78,10 +107,7 @@ class FeedScreen extends StatelessWidget {
                             ),
                           );
                         },
-                        child: const CircleAvatar(
-                          radius: 28,
-                          backgroundImage: AssetImage(SampleData.profileAvatar),
-                        ),
+                        child: const CircleAvatar(radius: 28, backgroundImage: AssetImage(SampleData.profileAvatar)),
                       ),
                     ],
                   ),
@@ -91,9 +117,9 @@ class FeedScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
-                      Text('Discover', style: AppTextStyles.tabActive),
+                      _tab('Discover', !_following),
                       const SizedBox(width: 20),
-                      Text('Following', style: AppTextStyles.tabInactive),
+                      _tab('Following', _following),
                       const Spacer(),
                       Flexible(
                         child: BlocBuilder<PostsBloc, PostsState>(
@@ -122,23 +148,29 @@ class FeedScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Expanded(
-                  child: Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.symmetric(horizontal: 16),
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: context.select((ConfigBloc b) => b.state.blockColor),
-                      borderRadius: const BorderRadius.all(Radius.circular(28)),
-                      boxShadow: const [
-                        BoxShadow(color: AppColors.shadowColor, blurRadius: 16, offset: Offset(0, 4)),
-                      ],
-                    ),
-                    child: ListView.builder(
-                      padding: const EdgeInsets.only(top: 8, bottom: 130),
-                      itemCount: SampleData.feedPosts.length,
-                      itemBuilder: (_, index) => GestureDetector(
-                        onTap: () => _openPost(context, SampleData.feedPosts[index]),
-                        child: PostCard(post: SampleData.feedPosts[index]),
+                  child: FadeTransition(
+                    opacity: enter,
+                    child: SlideTransition(
+                      position: enter.drive(Tween(begin: const Offset(0, 0.1), end: Offset.zero)),
+                      child: Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.symmetric(horizontal: 16),
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: context.select((ConfigBloc b) => b.state.blockColor),
+                          borderRadius: const BorderRadius.all(Radius.circular(28)),
+                          boxShadow: const [
+                            BoxShadow(color: AppColors.shadowColor, blurRadius: 16, offset: Offset(0, 4)),
+                          ],
+                        ),
+                        child: ListView.builder(
+                          padding: const EdgeInsets.only(top: 8, bottom: 130),
+                          itemCount: SampleData.feedPosts.length,
+                          itemBuilder: (_, index) => GestureDetector(
+                            onTap: () => _openPost(context, SampleData.feedPosts[index]),
+                            child: PostCard(post: SampleData.feedPosts[index]),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -146,12 +178,7 @@ class FeedScreen extends StatelessWidget {
               ],
             ),
           ),
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(top: false, child: FeedBottomBar()),
-          ),
+          const Positioned(left: 0, right: 0, bottom: 0, child: SafeArea(top: false, child: FeedBottomBar())),
         ],
       ),
     );
@@ -159,10 +186,7 @@ class FeedScreen extends StatelessWidget {
 }
 
 Future<void> _openPost(BuildContext context, PostItem post) async {
-  final liked = await Navigator.push<bool>(
-    context,
-    MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
-  );
+  final liked = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)));
   if (!context.mounted || liked == null) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(liked ? 'You liked ${post.username}\'s post' : 'No like for ${post.username}\'s post')),
@@ -186,27 +210,32 @@ class _IconCircleButton extends StatelessWidget {
 }
 
 class _NotificationPill extends StatelessWidget {
-  const _NotificationPill({required this.count});
+  const _NotificationPill({required this.count, required this.bell});
 
   final String count;
+  final Animation<double> bell;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(
-        color: AppColors.iconCircleBg,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
+      decoration: BoxDecoration(color: AppColors.iconCircleBg, borderRadius: BorderRadius.circular(AppRadius.pill)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.notifications_none, size: 22, color: AppColors.textPrimary),
+          RotationTransition(
+            turns: Tween(begin: 0.12, end: 0.0).animate(CurvedAnimation(parent: bell, curve: Curves.elasticOut)),
+            child: const Icon(Icons.notifications_none, size: 22, color: AppColors.textPrimary),
+          ),
           const SizedBox(width: 8),
-          Text(
-            count,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+          TweenAnimationBuilder<int>(
+            tween: IntTween(begin: 0, end: int.parse(count)),
+            duration: const Duration(seconds: 1),
+            builder: (_, v, _) => Text(
+              '$v',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+            ),
           ),
         ],
       ),
