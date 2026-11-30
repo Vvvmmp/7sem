@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../events/events_screen.dart';
 import '../data/config_bloc.dart';
 import '../data/posts_bloc.dart';
 import '../data/models/post.dart';
@@ -92,6 +93,11 @@ class _FeedScreenState extends State<FeedScreen> with TickerProviderStateMixin {
                       GestureDetector(
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountScreen())),
                         child: const _IconCircleButton(icon: Icons.person_outline),
+                      ),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsScreen())),
+                        child: const _IconCircleButton(icon: Icons.rocket_launch_outlined),
                       ),
                       const Spacer(),
                       GestureDetector(

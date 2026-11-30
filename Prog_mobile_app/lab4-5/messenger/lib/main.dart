@@ -9,6 +9,9 @@ import 'data/config_bloc.dart';
 import 'data/models/user_profile.dart';
 import 'data/posts_bloc.dart';
 import 'data/presence.dart';
+import 'events/events_api.dart';
+import 'events/events_cubit.dart';
+import 'events/events_repository.dart';
 import 'screens/device_screen.dart';
 import 'screens/feed_screen.dart';
 import 'screens/login_screen.dart';
@@ -20,12 +23,17 @@ final messengerKey = GlobalKey<ScaffoldMessengerState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
-  FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
+  FirebaseFirestore.instance.settings = const Settings(
+    persistenceEnabled: true,
+  );
   await ConfigBloc.init();
+  await EventsRepository.init();
   // await FirebaseMessaging.instance.requestPermission();
   FirebaseMessaging.onMessage.listen((m) {
     messengerKey.currentState?.showSnackBar(
-      SnackBar(content: Text('${m.notification?.title}\n${m.notification?.body}')),
+      SnackBar(
+        content: Text('${m.notification?.title}\n${m.notification?.body}'),
+      ),
     );
   });
   Presence.start();
@@ -37,39 +45,52 @@ class MessengerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => ConfigBloc(),
-      child: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
-        initialData: FirebaseAuth.instance.currentUser,
-        builder: (context, snap) {
-          final user = snap.data;
-          return BlocProvider(
-            key: ValueKey(user?.uid),
-            create: (_) => PostsBloc(user!)
-              ..add(const WatchPosts())
-              ..add(const WatchUser()),
-            child: MaterialApp(
-              title: 'Messenger',
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.theme,
-              scaffoldMessengerKey: messengerKey,
-              home: user == null ? const LoginScreen() : const FeedScreen(),
-              onGenerateRoute: (settings) {
-                switch (settings.name) {
-                  case '/profile':
-                    return MaterialPageRoute(
-                      settings: settings,
-                      builder: (_) => ProfileScreen(profile: settings.arguments as UserProfile),
-                    );
-                  case '/device':
-                    return MaterialPageRoute(settings: settings, builder: (_) => const DeviceScreen());
-                }
-                return null;
-              },
-            ),
-          );
-        },
+    return RepositoryProvider(
+      create: (_) => EventsRepository(EventsApi()),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider(create: (_) => ConfigBloc()),
+          BlocProvider(
+            create: (c) => FavoritesCubit(c.read<EventsRepository>()),
+          ),
+        ],
+        child: StreamBuilder<User?>(
+          stream: FirebaseAuth.instance.authStateChanges(),
+          initialData: FirebaseAuth.instance.currentUser,
+          builder: (context, snap) {
+            final user = snap.data;
+            return BlocProvider(
+              key: ValueKey(user?.uid),
+              create: (_) => PostsBloc(user!)
+                ..add(const WatchPosts())
+                ..add(const WatchUser()),
+              child: MaterialApp(
+                title: 'Messenger',
+                debugShowCheckedModeBanner: false,
+                theme: AppTheme.theme,
+                scaffoldMessengerKey: messengerKey,
+                home: user == null ? const LoginScreen() : const FeedScreen(),
+                onGenerateRoute: (settings) {
+                  switch (settings.name) {
+                    case '/profile':
+                      return MaterialPageRoute(
+                        settings: settings,
+                        builder: (_) => ProfileScreen(
+                          profile: settings.arguments as UserProfile,
+                        ),
+                      );
+                    case '/device':
+                      return MaterialPageRoute(
+                        settings: settings,
+                        builder: (_) => const DeviceScreen(),
+                      );
+                  }
+                  return null;
+                },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
