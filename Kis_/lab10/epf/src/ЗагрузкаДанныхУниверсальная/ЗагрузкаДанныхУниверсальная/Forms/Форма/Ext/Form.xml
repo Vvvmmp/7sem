@@ -1,0 +1,77 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<Form xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.21">
+	<AutoCommandBar name="ФормаКоманднаяПанель" id="-1">
+		<ChildItems>
+			<Button name="ФормаПредпросмотр" id="13">
+				<Type>CommandBarButton</Type><DefaultButton>true</DefaultButton>
+				<CommandName>Form.Command.Предпросмотр</CommandName>
+				<ExtendedTooltip name="ФормаПредпросмотрРасширеннаяПодсказка" id="14"/>
+			</Button>
+			<Button name="ФормаВыполнитьЗагрузку" id="15">
+				<Type>CommandBarButton</Type>
+				<CommandName>Form.Command.ВыполнитьЗагрузку</CommandName>
+				<ExtendedTooltip name="ФормаВыполнитьЗагрузкуРасширеннаяПодсказка" id="16"/>
+			</Button>
+			<Button name="ФормаОтменитьЗагрузку" id="17">
+				<Type>CommandBarButton</Type>
+				<CommandName>Form.Command.ОтменитьЗагрузку</CommandName>
+				<ExtendedTooltip name="ФормаОтменитьЗагрузкуРасширеннаяПодсказка" id="18"/>
+			</Button>
+		</ChildItems>
+	</AutoCommandBar>
+	<Events><Event name="OnCreateAtServer">ПриСозданииНаСервере</Event></Events>
+	<ChildItems>
+		<InputField name="ТипДанных" id="1">
+			<DataPath>Объект.ТипДанных</DataPath><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Тип данных</v8:content></v8:item></Title><ListChoiceMode>true</ListChoiceMode><ChoiceList><xr:Item><xr:Presentation/><xr:CheckState>0</xr:CheckState><xr:Value xsi:type="FormChoiceListDesTimeValue"><Presentation><v8:item><v8:lang>ru</v8:lang><v8:content>XML</v8:content></v8:item></Presentation><Value xsi:type="xs:string">XML</Value></xr:Value></xr:Item><xr:Item><xr:Presentation/><xr:CheckState>0</xr:CheckState><xr:Value xsi:type="FormChoiceListDesTimeValue"><Presentation><v8:item><v8:lang>ru</v8:lang><v8:content>JSON</v8:content></v8:item></Presentation><Value xsi:type="xs:string">JSON</Value></xr:Value></xr:Item></ChoiceList>
+			<ContextMenu name="ТипДанныхКонтекстноеМеню" id="2"/>
+			<ExtendedTooltip name="ТипДанныхРасширеннаяПодсказка" id="3"/><Events><Event name="OnChange">ПараметрыПриИзменении</Event></Events>
+		</InputField>
+		<InputField name="ИмяФайла" id="4">
+			<DataPath>Объект.ИмяФайла</DataPath><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Файл</v8:content></v8:item></Title><ChoiceButton>true</ChoiceButton>
+			<ContextMenu name="ИмяФайлаКонтекстноеМеню" id="5"/>
+			<ExtendedTooltip name="ИмяФайлаРасширеннаяПодсказка" id="6"/><Events><Event name="StartChoice">ИмяФайлаНачалоВыбора</Event><Event name="OnChange">ПараметрыПриИзменении</Event></Events>
+		</InputField>
+		<SpreadSheetDocumentField name="Просмотр" id="7">
+			<DataPath>Просмотр</DataPath>
+			<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Предварительный просмотр</v8:content></v8:item></Title>
+			<TitleLocation>Top</TitleLocation>
+			<ContextMenu name="ПросмотрКонтекстноеМеню" id="8"/>
+			<ExtendedTooltip name="ПросмотрРасширеннаяПодсказка" id="9"/>
+		</SpreadSheetDocumentField>
+		<SpreadSheetDocumentField name="Протокол" id="10">
+			<DataPath>Протокол</DataPath>
+			<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Протокол загрузки</v8:content></v8:item></Title>
+			<TitleLocation>Top</TitleLocation>
+			<ContextMenu name="ПротоколКонтекстноеМеню" id="11"/>
+			<ExtendedTooltip name="ПротоколРасширеннаяПодсказка" id="12"/>
+		</SpreadSheetDocumentField>
+	</ChildItems>
+	<Attributes>
+		<Attribute name="Объект" id="1">
+			<Type><v8:Type>cfg:ExternalDataProcessorObject.ЗагрузкаДанныхУниверсальная</v8:Type></Type><MainAttribute>true</MainAttribute>
+		</Attribute>
+		<Attribute name="Просмотр" id="2"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Предварительный просмотр</v8:content></v8:item></Title>
+			<Type><v8:Type xmlns:mxl="http://v8.1c.ru/8.2/data/spreadsheet">mxl:SpreadsheetDocument</v8:Type></Type>
+		</Attribute>
+		<Attribute name="Протокол" id="3"><Title><v8:item><v8:lang>ru</v8:lang><v8:content>Протокол загрузки</v8:content></v8:item></Title>
+			<Type><v8:Type xmlns:mxl="http://v8.1c.ru/8.2/data/spreadsheet">mxl:SpreadsheetDocument</v8:Type></Type>
+		</Attribute>
+		<Attribute name="ДанныеПроверены" id="4">
+			<Type><v8:Type>xs:boolean</v8:Type></Type>
+		</Attribute>
+	</Attributes>
+	<Commands>
+		<Command name="Предпросмотр" id="1">
+			<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Предварительный просмотр</v8:content></v8:item></Title>
+			<Action>Предпросмотр</Action>
+		</Command>
+		<Command name="ВыполнитьЗагрузку" id="2">
+			<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Загрузить</v8:content></v8:item></Title>
+			<Action>ВыполнитьЗагрузку</Action>
+		</Command>
+		<Command name="ОтменитьЗагрузку" id="3">
+			<Title><v8:item><v8:lang>ru</v8:lang><v8:content>Отказаться от загрузки</v8:content></v8:item></Title>
+			<Action>ОтменитьЗагрузку</Action>
+		</Command>
+	</Commands>
+</Form>
